@@ -85,8 +85,11 @@ export async function GET(request: NextRequest) {
       .from(applications)
       .where(and(...prevAppConditions));
 
-    // 4. Fetch events for current and previous periods
-    const eventConditions = [eq(events.userId, userId)];
+    // 4. Fetch events starting from the previous period's start date (to cover both periods and all future upcoming events)
+    const eventConditions = [
+      eq(events.userId, userId),
+      gte(events.startAt, prevStart),
+    ];
     const rawEvents = await db
       .select()
       .from(events)

@@ -8,6 +8,7 @@ import {
   boolean,
   pgEnum,
   date,
+  index,
 } from 'drizzle-orm/pg-core';
 
 export const users = pgTable('users', {
@@ -29,7 +30,10 @@ export const companies = pgTable('companies', {
   location: text('location'),
   notes: text('notes'),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
-});
+}, (table) => ({
+  userIdIdx: index('companies_user_id_idx').on(table.userId),
+  nameIdx: index('companies_name_idx').on(table.name),
+}));
 
 export const applicationStatusEnum = pgEnum('application_status', [
   'applied',
@@ -63,7 +67,13 @@ export const applications = pgTable('applications', {
   boardOrder: integer('board_order').notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
-});
+}, (table) => ({
+  userIdIdx: index('applications_user_id_idx').on(table.userId),
+  companyIdIdx: index('applications_company_id_idx').on(table.companyId),
+  appliedDateIdx: index('applications_applied_date_idx').on(table.appliedDate),
+  statusIdx: index('applications_status_idx').on(table.status),
+  boardOrderIdx: index('applications_board_order_idx').on(table.boardOrder),
+}));
 
 export const eventTypeEnum = pgEnum('event_type', [
   'interview',
@@ -90,7 +100,11 @@ export const events = pgTable('events', {
   followUpMethod: text('follow_up_method'),
   notes: text('notes'),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
-});
+}, (table) => ({
+  userIdIdx: index('events_user_id_idx').on(table.userId),
+  startAtIdx: index('events_start_at_idx').on(table.startAt),
+  applicationIdIdx: index('events_application_id_idx').on(table.applicationId),
+}));
 
 export const eventReminders = pgTable('event_reminders', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -120,7 +134,10 @@ export const documents = pgTable('documents', {
   description: text('description'),
   uploadedAt: timestamp('uploaded_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
-});
+}, (table) => ({
+  userIdIdx: index('documents_user_id_idx').on(table.userId),
+  applicationIdIdx: index('documents_application_id_idx').on(table.applicationId),
+}));
 
 export const goalTypeEnum = pgEnum('goal_type', ['applications', 'interviews', 'offers', 'custom']);
 
@@ -135,4 +152,6 @@ export const goals = pgTable('goals', {
   deadline: date('deadline', { mode: 'string' }),
   notes: text('notes'),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
-});
+}, (table) => ({
+  userIdIdx: index('goals_user_id_idx').on(table.userId),
+}));

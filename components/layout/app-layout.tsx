@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -36,6 +36,19 @@ export default function AppLayout({ user, children }: AppLayoutProps) {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  // Client-side lazy sync for user details
+  useEffect(() => {
+    if (typeof document !== 'undefined' && !document.cookie.includes('user_synced=true')) {
+      fetch('/api/auth/sync')
+        .then((res) => {
+          if (res.ok) {
+            console.log('User synced to local mirror successfully.');
+          }
+        })
+        .catch((err) => console.error('Failed to run client-side sync:', err));
+    }
+  }, []);
 
   const handleSignOut = async () => {
     setIsLoggingOut(true);

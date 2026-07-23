@@ -15,6 +15,13 @@
       "when": 1783942182148,
       "tag": "0001_friendly_shocker",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1784829711505,
+      "tag": "0002_clammy_dexter_bennett",
+      "breakpoints": true
     }
   ]
 }

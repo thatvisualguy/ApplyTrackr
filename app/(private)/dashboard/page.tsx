@@ -106,23 +106,16 @@ export default function DashboardPage() {
         if (sessionRes?.data?.user) {
           setUserName(sessionRes.data.user.name || 'User');
         }
-
-        // 2. Fetch Recent Applications (limit 5) + stats
-        const recentResponse = await fetch('/api/applications?page=1&limit=5');
-        const recentResult = await recentResponse.json();
-        if (recentResponse.ok) {
-          setRecentApps(recentResult.applications);
-          setStats(recentResult.stats);
-          if (recentResult.period) {
-            setDeltas(recentResult.period.deltas);
+        // 2. Fetch applications for both recent list (first 5) and pipeline snapshot (up to 100) + stats
+        const response = await fetch('/api/applications?page=1&limit=100');
+        const result = await response.json();
+        if (response.ok) {
+          setAllApps(result.applications);
+          setRecentApps(result.applications.slice(0, 5));
+          setStats(result.stats);
+          if (result.period) {
+            setDeltas(result.period.deltas);
           }
-        }
-
-        // 3. Fetch all applications for pipeline snapshot mapping
-        const allResponse = await fetch('/api/applications?page=1&limit=100');
-        const allResult = await allResponse.json();
-        if (allResponse.ok) {
-          setAllApps(allResult.applications);
         }
       } catch (error) {
         console.error('Failed to initialize dashboard:', error);

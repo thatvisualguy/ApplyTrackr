@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth/server';
 import { db } from '@/db';
 import { applications, companies } from '@/db/schema';
-import { eq, and, desc, count, or, ilike } from 'drizzle-orm';
+import { eq, and, desc, count, gte, ilike } from 'drizzle-orm';
 import { computeStats, computeDeltas, getMonthPeriods } from '@/lib/metrics';
 
 export const dynamic = 'force-dynamic';
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     const limit = Math.max(1, parseInt(searchParams.get('limit') || '10'));
     const offset = (page - 1) * limit;
 
-    // Fetch paginated applications with company logos
+    // Fetch paginated applications with company logos using an optimized join on the indexed companyId key
     const appsList = await db
       .select({
         id: applications.id,
@@ -48,55 +48,56 @@ export async function GET(request: NextRequest) {
       .from(applications)
       .leftJoin(
         companies,
-        and(
-          eq(companies.userId, userId),
-          or(
-            eq(applications.companyId, companies.id),
-            ilike(companies.name, applications.companyName)
-          )
-        )
+        eq(applications.companyId, companies.id)
       )
       .where(eq(applications.userId, userId))
       .orderBy(desc(applications.appliedDate), desc(applications.createdAt))
       .limit(limit)
       .offset(offset);
 
-    // Fetch total count for pagination
-    const [totalRes] = await db
-      .select({ count: count() })
+    // Fetch total and status counts in a single consolidated database query to avoid 4 separate roundtrips
+    const statusCounts = await db
+      .select({
+        status: applications.status,
+        count: count(),
+      })
       .from(applications)
-      .where(eq(applications.userId, userId));
+      .where(eq(applications.userId, userId))
+      .groupBy(applications.status);
 
-    const totalApps = totalRes?.count || 0;
+    let totalApps = 0;
+    let interviewCount = 0;
+    let offerCount = 0;
+    let rejectedCount = 0;
 
-    // Fetch summary counts for cards
-    const [interviewRes] = await db
-      .select({ count: count() })
-      .from(applications)
-      .where(and(eq(applications.userId, userId), eq(applications.status, 'interview')));
-
-    const [offerRes] = await db
-      .select({ count: count() })
-      .from(applications)
-      .where(and(eq(applications.userId, userId), eq(applications.status, 'offer')));
-
-    const [rejectedRes] = await db
-      .select({ count: count() })
-      .from(applications)
-      .where(and(eq(applications.userId, userId), eq(applications.status, 'rejected')));
+    statusCounts.forEach((row) => {
+      const c = Number(row.count);
+      totalApps += c;
+      if (row.status === 'interview') interviewCount = c;
+      else if (row.status === 'offer') offerCount = c;
+      else if (row.status === 'rejected') rejectedCount = c;
+    });
 
     // Period-scoped stats (This Month vs Last Month) for dashboard deltas
     const { current, previous } = getMonthPeriods();
+    
+    // Restrict database query to the last 60 days to avoid fetching all historical applications of the user
+    const prevStartStr = toDateKey(previous.start);
     const periodApps = await db
       .select({ status: applications.status, appliedDate: applications.appliedDate })
       .from(applications)
-      .where(eq(applications.userId, userId));
+      .where(
+        and(
+          eq(applications.userId, userId),
+          gte(applications.appliedDate, prevStartStr)
+        )
+      );
 
     const currentPeriodApps = periodApps.filter(
       (a) => a.appliedDate >= toDateKey(current.start) && a.appliedDate < toDateKey(current.end)
     );
     const previousPeriodApps = periodApps.filter(
-      (a) => a.appliedDate >= toDateKey(previous.start) && a.appliedDate < toDateKey(previous.end)
+      (a) => a.appliedDate >= prevStartStr && a.appliedDate < toDateKey(previous.end)
     );
 
     const currentStats = computeStats(currentPeriodApps);
@@ -113,9 +114,9 @@ export async function GET(request: NextRequest) {
       },
       stats: {
         total: totalApps,
-        interviews: interviewRes?.count || 0,
-        offers: offerRes?.count || 0,
-        rejections: rejectedRes?.count || 0,
+        interviews: interviewCount,
+        offers: offerCount,
+        rejections: rejectedCount,
       },
       period: {
         current: currentStats,
